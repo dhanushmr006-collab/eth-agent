@@ -18,15 +18,20 @@
   }
  ],
  "status": {
-  "updated": "2026-12-20T19:59:05.327055+00:00",
+  "updated": "2026-12-20T23:25:38.321560+00:00",
   "mode": "paper",
-  "price": 1554.27,
+  "price": 1536.52,
   "candle": "2026-12-19",
   "e200": 2077.25,
   "hh": 1724.45,
   "ll": 1240.75,
   "trend": "down",
   "news": [
+   {
+    "t": "22:21",
+    "title": "U.S. Senate confirms SEC, CFTC nominees who will have say over crypto rules",
+    "hazard": false
+   },
    {
     "t": "19:00",
     "title": "Hodler\u2019s Digest 2026: AI apocalypse, Bitcoin cycle vindicated, Trump trumps everything",
