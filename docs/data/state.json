@@ -1,0 +1,54 @@
+{
+ "bal": 10000.0,
+ "pos": null,
+ "last": "2026-12-19 00:00:00+00:00",
+ "decided": "2026-12-19 00:00:00+00:00",
+ "streak": 0,
+ "trades": [],
+ "equity": [
+  {
+   "d": "2026-12-19",
+   "b": 10000.0
+  }
+ ],
+ "log": [
+  {
+   "t": "20 Dec 04:20",
+   "m": "2026-12-19 candle closed: no breakout setup. Waiting."
+  }
+ ],
+ "status": {
+  "updated": "2026-12-20T04:20:46.416316+00:00",
+  "mode": "paper",
+  "price": 1545.4,
+  "candle": "2026-12-19",
+  "e200": 2077.25,
+  "hh": 1724.45,
+  "ll": 1240.75,
+  "trend": "down",
+  "news": [
+   {
+    "t": "15:00",
+    "title": "Auditor downgraded pricing flaw 5 months before it cost Hylo depositors $9.9 million",
+    "hazard": false
+   },
+   {
+    "t": "13:00",
+    "title": "Tether says it can put more money behind USDT after risky bitcoin, gold bets revive scrutiny",
+    "hazard": false
+   },
+   {
+    "t": "12:39",
+    "title": "Bitcoin tops $47,000 after 6% jump as crypto rally wipes out $313 millon in BTC, ETH shorts",
+    "hazard": false
+   }
+  ],
+  "news_ok": true,
+  "hazards": 0,
+  "veto": false,
+  "fng": {
+   "value": 13,
+   "label": "Extreme Fear"
+  }
+ }
+}
