@@ -18,15 +18,30 @@
   }
  ],
  "status": {
-  "updated": "2026-12-20T10:44:35.759242+00:00",
+  "updated": "2026-12-20T16:04:40.793863+00:00",
   "mode": "paper",
-  "price": 1550.3,
+  "price": 1531.84,
   "candle": "2026-12-19",
   "e200": 2077.25,
   "hh": 1724.45,
   "ll": 1240.75,
   "trend": "down",
   "news": [
+   {
+    "t": "14:00",
+    "title": "How the fight against financial crime is helping criminals",
+    "hazard": false
+   },
+   {
+    "t": "12:15",
+    "title": "Here\u2019s what happened in crypto today",
+    "hazard": false
+   },
+   {
+    "t": "11:53",
+    "title": "Microsoft accelerates post-quantum encryption development: Reuters",
+    "hazard": false
+   },
    {
     "t": "09:05",
     "title": "Ethereum wallets should be quantum-safe without moving funds in 2027",
@@ -35,21 +50,6 @@
    {
     "t": "07:43",
     "title": "Korean crypto investors feeling quantum anxiety as they near retirement: Report",
-    "hazard": false
-   },
-   {
-    "t": "15:00",
-    "title": "Auditor downgraded pricing flaw 5 months before it cost Hylo depositors $9.9 million",
-    "hazard": false
-   },
-   {
-    "t": "13:00",
-    "title": "Tether says it can put more money behind USDT after risky bitcoin, gold bets revive scrutiny",
-    "hazard": false
-   },
-   {
-    "t": "12:39",
-    "title": "Bitcoin tops $47,000 after 6% jump as crypto rally wipes out $313 millon in BTC, ETH shorts",
     "hazard": false
    }
   ],
