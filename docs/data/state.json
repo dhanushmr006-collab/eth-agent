@@ -18,15 +18,20 @@
   }
  ],
  "status": {
-  "updated": "2026-12-20T16:04:40.793863+00:00",
+  "updated": "2026-12-20T19:59:05.327055+00:00",
   "mode": "paper",
-  "price": 1531.84,
+  "price": 1554.27,
   "candle": "2026-12-19",
   "e200": 2077.25,
   "hh": 1724.45,
   "ll": 1240.75,
   "trend": "down",
   "news": [
+   {
+    "t": "19:00",
+    "title": "Hodler\u2019s Digest 2026: AI apocalypse, Bitcoin cycle vindicated, Trump trumps everything",
+    "hazard": false
+   },
    {
     "t": "14:00",
     "title": "How the fight against financial crime is helping criminals",
