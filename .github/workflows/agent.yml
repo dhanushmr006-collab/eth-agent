@@ -1,0 +1,25 @@
+name: agent
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: agent
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy requests
+      - run: python agent.py
+      - run: |
+          git config user.name "agent"
+          git config user.email "agent@users.noreply.github.com"
+          git add docs/data
+          git commit -m "update" || exit 0
+          git push
