@@ -18,15 +18,25 @@
   }
  ],
  "status": {
-  "updated": "2026-12-20T04:20:46.416316+00:00",
+  "updated": "2026-12-20T10:44:35.759242+00:00",
   "mode": "paper",
-  "price": 1545.4,
+  "price": 1550.3,
   "candle": "2026-12-19",
   "e200": 2077.25,
   "hh": 1724.45,
   "ll": 1240.75,
   "trend": "down",
   "news": [
+   {
+    "t": "09:05",
+    "title": "Ethereum wallets should be quantum-safe without moving funds in 2027",
+    "hazard": false
+   },
+   {
+    "t": "07:43",
+    "title": "Korean crypto investors feeling quantum anxiety as they near retirement: Report",
+    "hazard": false
+   },
    {
     "t": "15:00",
     "title": "Auditor downgraded pricing flaw 5 months before it cost Hylo depositors $9.9 million",
