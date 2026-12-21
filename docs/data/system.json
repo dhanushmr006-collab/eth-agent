@@ -1,0 +1,370 @@
+{
+ "bal": 10000.0,
+ "streak": 0,
+ "pos": {},
+ "last": {
+  "LTC": "2026-12-20",
+  "GOLD": "2026-12-18",
+  "EURUSD": "2026-12-18",
+  "GBPUSD": "2026-12-18",
+  "USDJPY": "2026-12-18"
+ },
+ "decided": {},
+ "gate": {
+  "LTC": {
+   "ok": false,
+   "n": 21,
+   "pf": null,
+   "late": null,
+   "checked": "2026-12-21"
+  },
+  "GOLD": {
+   "ok": true,
+   "n": 64,
+   "pf": 1.49,
+   "late": 2.2,
+   "checked": "2026-12-21"
+  },
+  "EURUSD": {
+   "ok": false,
+   "n": 36,
+   "pf": 1.38,
+   "late": 0.97,
+   "checked": "2026-12-21"
+  },
+  "GBPUSD": {
+   "ok": false,
+   "n": 41,
+   "pf": 1.01,
+   "late": 0.78,
+   "checked": "2026-12-21"
+  },
+  "USDJPY": {
+   "ok": false,
+   "n": 43,
+   "pf": 1.04,
+   "late": 1.35,
+   "checked": "2026-12-21"
+  }
+ },
+ "trades": [],
+ "equity": [
+  {
+   "d": "2026-12-21",
+   "b": 10000.0
+  }
+ ],
+ "log": [],
+ "status": {
+  "updated": "2026-12-21T13:06:31.154868+00:00",
+  "mode": "paper",
+  "assets": {
+   "ETH": {
+    "kind": "crypto",
+    "error": "429 Client Error: Too Many Requests for url: https://api.exchange.coinbase.com/p",
+    "decision": "Data unavailable this hour (429 Client Error: Too Many Requests for url: https://api.exchange.coinbase.com/p). Standing by."
+   },
+   "BTC": {
+    "kind": "crypto",
+    "error": "429 Client Error: Too Many Requests for url: https://api.exchange.coinbase.com/p",
+    "decision": "Data unavailable this hour (429 Client Error: Too Many Requests for url: https://api.exchange.coinbase.com/p). Standing by."
+   },
+   "SOL": {
+    "kind": "crypto",
+    "error": "429 Client Error: Too Many Requests for url: https://api.exchange.coinbase.com/p",
+    "decision": "Data unavailable this hour (429 Client Error: Too Many Requests for url: https://api.exchange.coinbase.com/p). Standing by."
+   },
+   "ADA": {
+    "kind": "crypto",
+    "error": "429 Client Error: Too Many Requests for url: https://api.exchange.coinbase.com/p",
+    "decision": "Data unavailable this hour (429 Client Error: Too Many Requests for url: https://api.exchange.coinbase.com/p). Standing by."
+   },
+   "LTC": {
+    "kind": "crypto",
+    "price": 41.456,
+    "market": {
+     "trend": "down",
+     "signal": 0,
+     "entry": 43.293,
+     "dist": 6.420424312056571,
+     "stop": 43.293,
+     "tp": 43.293,
+     "candle": "2026-12-20",
+     "up_level": 44.387,
+     "down_level": 31.11
+    },
+    "news": {
+     "ok": true,
+     "veto": false,
+     "hz": 0,
+     "heads": [
+      {
+       "t": "21 Dec 12:53",
+       "title": "Hong Kong tells crypto brokers to halt withdrawals unless they meet safeguards",
+       "hz": false
+      },
+      {
+       "t": "21 Dec 12:14",
+       "title": "Coinbase, Kakao Pay partner on Korean won stablecoin business",
+       "hz": false
+      },
+      {
+       "t": "21 Dec 10:32",
+       "title": "US Senate confirms four new SEC, CFTC commissioners",
+       "hz": false
+      },
+      {
+       "t": "21 Dec 10:22",
+       "title": "Late Ondo founder\u2019s mother wins key ruling in battle for control: Report",
+       "hz": false
+      }
+     ],
+     "note": "clear"
+    },
+    "candle": {
+     "patterns": [],
+     "bias": 0
+    },
+    "feed": {
+     "ok": true,
+     "notes": [
+      "live and liquid"
+     ],
+     "live": 41.456
+    },
+    "gate": {
+     "ok": false,
+     "n": 21,
+     "pf": null,
+     "late": null,
+     "checked": "2026-12-21"
+    },
+    "decision": "Watching. Trend is down; a trade needs a daily close below 31.11."
+   },
+   "GOLD": {
+    "kind": "gold",
+    "price": 3652.800048828125,
+    "market": {
+     "trend": "down",
+     "signal": 0,
+     "entry": 3677.89990234375,
+     "dist": 270.4820760801714,
+     "stop": 3677.89990234375,
+     "tp": 3677.89990234375,
+     "candle": "2026-12-18",
+     "up_level": 3881.199951171875,
+     "down_level": 3425.199951171875
+    },
+    "news": {
+     "ok": true,
+     "veto": false,
+     "hz": 0,
+     "heads": [
+      {
+       "t": "21 Dec 12:57",
+       "title": "Mayo Lake Minerals: Winter Programs Underway",
+       "hz": false
+      },
+      {
+       "t": "21 Dec 12:30",
+       "title": "Goldsky Resources Commences Preliminary Economic Assessment for the Barsele Gold Project in Sweden",
+       "hz": false
+      },
+      {
+       "t": "21 Dec 12:30",
+       "title": "Big Gold Moves into Newfoundland's Gander Belt, Signs LOI to Acquire Large Gold Land Package",
+       "hz": false
+      },
+      {
+       "t": "21 Dec 12:30",
+       "title": "Benton Completes First Ever Drill Holes at Rickirb, Makes Third Significant Gold Discovery, Announces Record D",
+       "hz": false
+      }
+     ],
+     "note": "clear"
+    },
+    "candle": {
+     "patterns": [],
+     "bias": 0
+    },
+    "feed": {
+     "ok": true,
+     "notes": [
+      "live and liquid"
+     ],
+     "live": 3652.800048828125
+    },
+    "gate": {
+     "ok": true,
+     "n": 64,
+     "pf": 1.49,
+     "late": 2.2,
+     "checked": "2026-12-21"
+    },
+    "decision": "Watching. Trend is down; a trade needs a daily close below 3425."
+   },
+   "EURUSD": {
+    "kind": "forex",
+    "price": 1.0711225271224976,
+    "market": {
+     "trend": "down",
+     "signal": 0,
+     "entry": 1.0730650424957275,
+     "dist": 0.01850396300857045,
+     "stop": 1.0730650424957275,
+     "tp": 1.0730650424957275,
+     "candle": "2026-12-18",
+     "up_level": 1.100594401359558,
+     "down_level": 1.0667917728424072
+    },
+    "news": {
+     "ok": true,
+     "veto": false,
+     "hz": 0,
+     "heads": [
+      {
+       "t": "21 Dec 06:59",
+       "title": "EUR/USD Weekly Forecast: ECB Hike Left on Read as 1.0614 Comes Into Focus",
+       "hz": false
+      },
+      {
+       "t": "21 Dec 06:59",
+       "title": "US Dollar Price Forecast: DXY Holds 106.25 as ECB Spars, EUR/USD and GBP/USD Stall",
+       "hz": false
+      }
+     ],
+     "note": "clear"
+    },
+    "candle": {
+     "patterns": [
+      "doji"
+     ],
+     "bias": 0
+    },
+    "feed": {
+     "ok": true,
+     "notes": [
+      "live and liquid"
+     ],
+     "live": 1.0711225271224976
+    },
+    "gate": {
+     "ok": false,
+     "n": 36,
+     "pf": 1.38,
+     "late": 0.97,
+     "checked": "2026-12-21"
+    },
+    "decision": "Watching. Trend is down; a trade needs a daily close below 1.067."
+   },
+   "GBPUSD": {
+    "kind": "forex",
+    "price": 1.2790340185165405,
+    "market": {
+     "trend": "down",
+     "signal": 0,
+     "entry": 1.2792304754257202,
+     "dist": 0.021281959269462802,
+     "stop": 1.2792304754257202,
+     "tp": 1.2792304754257202,
+     "candle": "2026-12-18",
+     "up_level": 1.3143194913864136,
+     "down_level": 1.2723132371902466
+    },
+    "news": {
+     "ok": true,
+     "veto": false,
+     "hz": 0,
+     "heads": [
+      {
+       "t": "21 Dec 06:59",
+       "title": "US Dollar Price Forecast: DXY Holds 106.25 as ECB Spars, EUR/USD and GBP/USD Stall",
+       "hz": false
+      }
+     ],
+     "note": "clear"
+    },
+    "candle": {
+     "patterns": [
+      "doji"
+     ],
+     "bias": 0
+    },
+    "feed": {
+     "ok": true,
+     "notes": [
+      "live and liquid"
+     ],
+     "live": 1.2790340185165405
+    },
+    "gate": {
+     "ok": false,
+     "n": 41,
+     "pf": 1.01,
+     "late": 0.78,
+     "checked": "2026-12-21"
+    },
+    "decision": "Watching. Trend is down; a trade needs a daily close below 1.272."
+   },
+   "USDJPY": {
+    "kind": "forex",
+    "price": 161.61000061035156,
+    "market": {
+     "trend": "up",
+     "signal": 0,
+     "entry": 161.49600219726562,
+     "dist": 2.1901068696116743,
+     "stop": 161.49600219726562,
+     "tp": 161.49600219726562,
+     "candle": "2026-12-18",
+     "up_level": 162.19000244140625,
+     "down_level": 158.66400146484375
+    },
+    "news": {
+     "ok": true,
+     "veto": false,
+     "hz": 0,
+     "heads": [
+      {
+       "t": "21 Dec 10:33",
+       "title": "Fading AI Anxiety Lifts Asian Stock Markets",
+       "hz": false
+      },
+      {
+       "t": "20 Dec 21:00",
+       "title": "BC-Nikkei 225 Futures",
+       "hz": false
+      },
+      {
+       "t": "20 Dec 18:23",
+       "title": "XRP, Stellar and Chainlink Have New Financial-Market Catalysts. Which Could Gain the Most in 2027?",
+       "hz": false
+      }
+     ],
+     "note": "clear"
+    },
+    "candle": {
+     "patterns": [
+      "doji"
+     ],
+     "bias": 0
+    },
+    "feed": {
+     "ok": true,
+     "notes": [
+      "live and liquid"
+     ],
+     "live": 161.61000061035156
+    },
+    "gate": {
+     "ok": false,
+     "n": 43,
+     "pf": 1.04,
+     "late": 1.35,
+     "checked": "2026-12-21"
+    },
+    "decision": "Watching. Trend is up; a trade needs a daily close above 162.2."
+   }
+  }
+ }
+}
