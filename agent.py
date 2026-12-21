@@ -200,6 +200,141 @@ def manage(st, name, df, kind):  # exits for any open position on candles we hav
     st["last"][name] = str(df.index[-1].date())
 
 
+# ---------------- EXPERIMENTAL DAY-TRADING LANE (paper only, separate account) ----------------
+# Hourly breakout of the previous 24-hour range, only when volatility is rising and the 4H trend agrees. 2 x ATR trailing stop, no fixed
+# target, and every trade is closed by the end of the UTC day. In testing this rule worked only when round-trip fees were ~0.1% or lower.
+DAY_ASSETS = ["ETH", "BTC", "SOL", "ADA"]
+DAY_RISK, DAY_FEE_RT, DAY_MAX_OPEN, DAY_DD_STOP, DAY_LOSS_R = 0.005, 0.002, 2, 0.05, 3.0  # -3R in a day = -1.5%, pause at -5% drawdown
+NOW_H = NOW.tz_localize(None).floor("h")
+
+
+def fetch_h(name):
+    sym = ASSETS[name][1]
+    end, left, rows = NOW.floor("h"), 1200, []
+    while left > 0:
+        n = min(300, left)
+        start = end - pd.Timedelta(hours=n)
+        rows += get(CB.format(sym) + "/candles", params={"granularity": 3600, "start": start.isoformat(), "end": end.isoformat()}).json()
+        end, left = start, left - n
+    df = pd.DataFrame(rows, columns=["t", "Low", "High", "Open", "Close", "Volume"])
+    df.index = pd.DatetimeIndex(pd.to_datetime(df.pop("t"), unit="s"))
+    df = df[~df.index.duplicated()].sort_index()
+    live = float(get(CB.format(sym) + "/ticker").json()["price"])
+    c = df.Close
+    tr = pd.concat([df.High - df.Low, (df.High - c.shift()).abs(), (df.Low - c.shift()).abs()], axis=1).max(axis=1)
+    df["atr"] = tr.ewm(alpha=1 / 14, adjust=False).mean()
+    df["expand"] = df.atr > df.atr.rolling(50).mean()
+    df["hh"], df["ll"] = df.High.rolling(24).max().shift(), df.Low.rolling(24).min().shift()
+    h4 = df.Close.resample("4h").last().dropna()
+    t4 = pd.DataFrame({"e20": h4.ewm(span=20, adjust=False).mean(), "e50": h4.ewm(span=50, adjust=False).mean()}).shift(1)
+    df = df.join(t4.reindex(df.index, method="ffill")).dropna()
+    df["up"], df["dn"] = (df.Close > df.e50) & (df.e20 > df.e50), (df.Close < df.e50) & (df.e20 < df.e50)
+    df = df[df.index < NOW_H]
+    if len(df) < 100:
+        raise ValueError("not enough hourly candles")
+    return {"df": df, "live": live}
+
+
+def day_close(d, name, p, px, ts, how):
+    g = (px - p["entry"]) * p["dir"] / p["dist"]
+    k = p["entry"] / p["dist"]
+    net = g - DAY_FEE_RT * k
+    pnl = p["risk"] * net
+    d["bal"] += pnl
+    d["peak"] = max(d["peak"], d["bal"])
+    d["dl"][str(ts.date())] = d["dl"].get(str(ts.date()), 0) + net
+    d["trades"].append({"d": str(ts)[:16], "asset": name, "side": "long" if p["dir"] > 0 else "short", "entry": round(p["entry"], 4), "g": round(g, 2),
+                        "k": round(k, 2), "R": round(net, 2), "pnl": round(pnl, 2), "bal": round(d["bal"], 2), "how": how, "why": p["why"]})
+    d["log"] = ([{"t": NOW.strftime("%d %b %H:%M"), "m": f"{name}: closed {'long' if p['dir'] > 0 else 'short'} ({how}), {net:+.2f}R after fees"}] + d["log"])[:40]
+    del d["pos"][name]
+    if (d["peak"] - d["bal"]) / d["peak"] >= DAY_DD_STOP and not d["paused"]:
+        d["paused"] = True
+        d["log"].insert(0, {"t": NOW.strftime("%d %b %H:%M"), "m": "Day lane paused itself after a 5% paper drawdown. No new day trades until reviewed."})
+
+
+def day_lane(st, shared):
+    d = st.setdefault("day", {})
+    for k, v in {"bal": START_BAL, "peak": START_BAL, "pos": {}, "last": {}, "decided": {}, "trades": [], "equity": [], "paused": False,
+                 "dl": {}, "board": {}, "log": []}.items():
+        d.setdefault(k, v)
+
+    def job(n):
+        try:
+            return n, fetch_h(n), None
+        except Exception as e:
+            return n, None, str(e)[:80]
+
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        results = list(ex.map(job, DAY_ASSETS))
+    d["board"] = {}
+    for n, res, err in results:
+        if err:
+            d["board"][n] = {"decision": f"Hourly data unavailable ({err}). Standing by."}
+            continue
+        df = res["df"]
+        last = pd.Timestamp(d["last"][n]) if n in d["last"] else None
+        for ts, r in df.iterrows():  # manage the open trade on candles not yet processed
+            p = d["pos"].get(n)
+            if (last is not None and ts <= last) or not p:
+                continue
+            hit = r.Low <= p["stop"] if p["dir"] > 0 else r.High >= p["stop"]
+            px = min(p["stop"], r.Open) if p["dir"] > 0 else max(p["stop"], r.Open)
+            if hit or ts.hour == 23:  # stop hit, or the day ends and day trades are closed
+                day_close(d, n, p, px if hit else r.Close, ts, "trailing stop" if hit else "end of day")
+            elif p["dir"] > 0:
+                p["ext"] = max(p["ext"], r.High)
+                p["stop"] = max(p["stop"], p["ext"] - 2 * r.atr)
+            else:
+                p["ext"] = min(p["ext"], r.Low)
+                p["stop"] = min(p["stop"], p["ext"] + 2 * r.atr)
+        d["last"][n] = str(df.index[-1])
+        r, ts = df.iloc[-1], df.index[-1]
+        sig = 1 if (r.Close > r.hh and r.expand and r.up) else -1 if (r.Close < r.ll and r.expand and r.dn) else 0
+        trend = "up" if r.up else "down" if r.dn else "flat"
+        up_lvl, dn_lvl = float(df.High.tail(24).max()), float(df.Low.tail(24).min())
+        b = {"price": res["live"], "trend": trend, "vol_up": bool(r.expand), "up_level": up_lvl, "down_level": dn_lvl}
+        if n in d["pos"]:
+            p = d["pos"][n]
+            b["decision"] = f"In a {'long' if p['dir'] > 0 else 'short'} day trade. Trailing stop {p['stop']:.5g}. Closes by 23:59 UTC."
+        elif sig and d["decided"].get(n) != str(ts):
+            d["decided"][n] = str(ts)
+            nw, cd, hold = news_agent(n, "crypto", shared, None), candle_agent(df), []
+            if d["paused"]:
+                hold.append("day lane is paused after a 5% paper drawdown")
+            if len(d["pos"]) >= DAY_MAX_OPEN:
+                hold.append("two day trades already open")
+            if d["dl"].get(str(ts.date()), 0) <= -DAY_LOSS_R:
+                hold.append("daily loss limit (-1.5%) reached")
+            if ts.hour >= 21:
+                hold.append("too late in the day for a day trade")
+            if not nw["ok"]:
+                hold.append("news feed unreachable")
+            elif nw["veto"]:
+                hold.append("negative news")
+            if cd["bias"] == -sig:
+                hold.append("candlestick pattern points the other way")
+            if abs(res["live"] - r.Close) > 3 * r.atr:
+                hold.append("live price is far from the last close")
+            if hold:
+                b["decision"] = "Setup found, held back: " + "; ".join(hold) + "."
+            else:
+                dist = 2 * r.atr
+                d["pos"][n] = {"dir": sig, "entry": float(r.Close), "dist": float(dist), "stop": float(r.Close - sig * dist), "ext": float(r.Close),
+                               "risk": d["bal"] * DAY_RISK, "opened": str(ts),
+                               "why": "24h range break + rising volatility + 4H trend + news clear"}
+                b["decision"] = "All agents agree. Paper day trade opened."
+                d["log"] = ([{"t": NOW.strftime("%d %b %H:%M"), "m": f"{n}: OPENED paper day {'long' if sig > 0 else 'short'} at {r.Close:.5g}"}] + d["log"])[:40]
+        else:
+            need = f"above {up_lvl:.5g}" if trend == "up" else f"below {dn_lvl:.5g}" if trend == "down" else "(4H trend is flat, so no trade)"
+            b["decision"] = f"Watching. Needs a 1H close {need} with volatility rising ({'yes' if r.expand else 'not yet'})."
+        d["board"][n] = b
+    if not d["equity"] or d["equity"][-1]["d"] != str(NOW_H)[:13]:
+        d["equity"].append({"d": str(NOW_H)[:13], "b": round(d["bal"], 2)})
+        d["equity"] = d["equity"][-400:]
+    d["trades"] = d["trades"][-300:]
+    d["dl"] = {k: v for k, v in d["dl"].items() if k >= str((NOW_H - pd.Timedelta(days=5)).date())}
+
+
 def main():
     st = json.load(open(DATA)) if os.path.exists(DATA) else new_state()
     need = {n: (n not in st["gate"] or (TODAY - pd.Timestamp(st["gate"][n].get("checked", "2000-01-01"))).days >= 7) for n in ASSETS}
@@ -240,45 +375,4 @@ def main():
         elif m["signal"] and st["decided"].get(n) != m["candle"]:
             cand.append((g.get("pf") or 0, n))
         elif m["signal"]:
-            board[n]["decision"] = "Setup already reviewed for this candle."
-        else:
-            side = "above %.4g" % m["up_level"] if m["trend"] == "up" else "below %.4g" % m["down_level"]
-            board[n]["decision"] = f"Watching. Trend is {m['trend']}; a trade needs a daily close {side}."
-    for _, n in sorted(cand, reverse=True):  # best-validated assets get the free slots first
-        b, kind = board[n], ASSETS[n][0]
-        m, g, hold = b["market"], b["gate"], []
-        retry = []  # temporary reasons: the setup is looked at again next hour
-        if not g["ok"]:
-            hold.append("rule not enabled for this asset yet (history check %s)" % (g["pf"] if g["pf"] else "needs more history"))
-        if not b["news"]["ok"]:
-            retry.append("news feed unreachable, will retry")
-        elif b["news"]["veto"]:
-            hold.append("negative news")
-        if b["candle"]["bias"] == -m["signal"]:
-            hold.append("candlestick pattern points the other way")
-        if not b["feed"]["ok"]:
-            retry.append("live feed check: " + ", ".join(b["feed"]["notes"]))
-        if len(st["pos"]) >= MAX_OPEN or (kind == "crypto" and sum(ASSETS[k][0] == "crypto" for k in st["pos"]) >= MAX_CRYPTO):
-            hold.append("portfolio limit reached")
-        if hold or not retry:
-            st["decided"][n] = m["candle"]  # reviewed for good; temporary reasons alone leave it open for a retry
-        hold += retry
-        if hold:
-            b["decision"] = "Setup found, held back: " + "; ".join(hold) + "."
-            log(st, f"{n}: setup found, held back ({'; '.join(hold)})")
-            continue
-        frac = RISK / 2 if st["streak"] >= 3 else RISK  # three losses in a row halves the risk
-        st["pos"][n] = {"dir": m["signal"], "entry": m["entry"], "dist": m["dist"], "stop": m["stop"], "tp": m["tp"], "risk": st["bal"] * frac,
-                        "opened": m["candle"], "why": "breakout + trend + news clear + feed live" + (f" + {b['candle']['patterns'][0]}" if b["candle"]["patterns"] else "")}
-        b["decision"] = "All agents agree. Paper trade opened."
-        log(st, f"{n}: OPENED paper {'long' if m['signal'] > 0 else 'short'} at {m['entry']:.4g}, stop {m['stop']:.4g}, target {m['tp']:.4g}")
-    if not st["equity"] or st["equity"][-1]["d"] != str(TODAY.date()):
-        st["equity"].append({"d": str(TODAY.date()), "b": round(st["bal"], 2)})
-    st["status"] = {"updated": NOW.isoformat(), "mode": MODE, "assets": board}
-    os.makedirs("docs/data", exist_ok=True)
-    json.dump(st, open(DATA, "w"), indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o))
-    print("ok", NOW.isoformat(), "assets:", len(ready), "of", len(ASSETS), "balance", round(st["bal"], 2), "open:", list(st["pos"]))
-
-
-if __name__ == "__main__":
-    main()
+ 
