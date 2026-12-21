@@ -1,53 +1,61 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ETH Agent Dashboard</title>
+<title>Trading Desk: 5 agents</title>
+<meta name="claude:search" content="A dashboard for a five-agent paper trading system that scans crypto, gold and forex, showing each agent's verdict, open paper trades, results and an activity log.">
 <style>
-:root{--bg:#eef2f6;--card:#fff;--ink:#14202e;--mute:#5d6b7b;--line:#d3dbe4;--up:#0f7b5f;--dn:#c23b3b;--acc:#2447a8;padding-top:env(safe-area-inset-top,0)}
-@media(prefers-color-scheme:dark){:root{--bg:#12171f;--card:#1b222d;--ink:#e6ebf1;--mute:#97a4b3;--line:#2c3644;--up:#3fc79b;--dn:#ee7676;--acc:#8aa6ff}}
+:root{--bg:#eef2f6;--card:#fff;--ink:#14202e;--mute:#5d6b7b;--line:#d3dbe4;--up:#0f7b5f;--dn:#c23b3b;--acc:#2447a8;--warn:#a86a00;padding-top:env(safe-area-inset-top,0)}
+@media(prefers-color-scheme:dark){:root{--bg:#12171f;--card:#1b222d;--ink:#e6ebf1;--mute:#97a4b3;--line:#2c3644;--up:#3fc79b;--dn:#ee7676;--acc:#8aa6ff;--warn:#e8b04a}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
-main{max-width:640px;margin:auto;padding:14px 12px 40px}h1{font-size:20px;margin:0}h2{font-size:14px;margin:0 0 8px}
+main{max-width:680px;margin:auto;padding:14px 12px 40px}h1{font-size:20px;margin:0}h2{font-size:14px;margin:0 0 8px}
 .c{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:12px;margin-bottom:10px}
 .g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.g b{display:block;font-size:19px;font-variant-numeric:tabular-nums}
-.m{color:var(--mute);font-size:13px}.up{color:var(--up)}.dn{color:var(--dn)}
+.m{color:var(--mute);font-size:13px}.up{color:var(--up)}.dn{color:var(--dn)}.wn{color:var(--warn)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--mute);margin-right:6px}
-.row{padding:6px 0;border-top:1px solid var(--line);font-size:13px}.row:first-of-type{border:0}
-svg{width:100%;height:90px;display:block}
+.row{padding:7px 0;border-top:1px solid var(--line);font-size:13px}.row:first-of-type{border:0}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}.chip{font-size:12px;border:1px solid var(--line);border-radius:10px;padding:1px 8px}
+.top{display:flex;justify-content:space-between;align-items:baseline}
+svg{width:100%;height:80px;display:block}
 </style></head><body><main>
-<h1><span class="dot" id="dot"></span>ETH Agent <span class="m" id="mode"></span></h1>
+<h1><span class="dot" id="dot"></span>Trading Desk <span class="m" id="mode"></span></h1>
 <p class="m" id="upd">Loading…</p>
-<div class="c g"><div><span class="m">ETH price</span><b id="px"></b></div><div><span class="m">Paper balance</span><b id="bal"></b></div>
-<div><span class="m">Trend (200-day)</span><b id="tr"></b></div><div><span class="m">Fear &amp; greed</span><b id="fg"></b></div></div>
-<div class="c"><h2>Right now</h2><div id="now"></div></div>
-<div class="c"><h2>Entry checklist (all must pass)</h2><div id="chk"></div></div>
-<div class="c"><h2>Results</h2><div class="g" id="st"></div><svg id="eq" viewBox="0 0 300 90" preserveAspectRatio="none"></svg></div>
-<div class="c"><h2>News, last 24h</h2><div id="nw"></div></div>
-<div class="c"><h2>Trades</h2><div id="tl"></div></div>
+<div class="c g"><div><span class="m">Paper balance</span><b id="bal"></b></div><div><span class="m">Open trades</span><b id="open"></b></div>
+<div><span class="m">Closed trades</span><b id="nt"></b></div><div><span class="m">Win rate / profit factor</span><b id="wr"></b></div></div>
+<div class="c"><h2>Equity</h2><svg id="eq" viewBox="0 0 300 80" preserveAspectRatio="none"></svg></div>
+<div id="op"></div>
+<h2 style="margin:4px 2px 8px">Asset board (all five agents)</h2>
+<div id="board"></div>
+<div class="c"><h2>Recent trades</h2><div id="tl"></div></div>
 <div class="c"><h2>Agent activity</h2><div id="lg"></div></div>
+<p class="m">The five agents: Market Analyst, News, Candlestick, Live Feed &amp; Liquidity, and Confirmation. Only Confirmation can open a trade, and only when the others do not hold it back. Fake money only.</p>
 </main><script>
 const $=i=>document.getElementById(i),f=(x,d=2)=>Number(x).toLocaleString('en',{maximumFractionDigits:d});
-const path=location.pathname.replace(/\/[^/]*$/,'').split('/').filter(Boolean);
-const raw=location.hostname.endsWith('github.io')?`https://raw.githubusercontent.com/${location.hostname.split('.')[0]}/${path[0]}/main/docs/data/state.json`:null;
-async function load(){try{const r=await fetch('data/state.json?'+Date.now());if(!r.ok)throw 0;return await r.json()}catch(e){if(raw)return await (await fetch(raw)).json();throw e}}
-load().then(s=>{const t=s.status,p=s.pos,age=(Date.now()-new Date(t.updated))/6e4;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const p4=x=>Number(x).toPrecision(5).replace(/\.?0+$/,'');
+const path=location.pathname.split('/').filter(Boolean);
+const raw=location.hostname.endsWith('github.io')?`https://raw.githubusercontent.com/${location.hostname.split('.')[0]}/${path[0]}/main/docs/data/system.json`:null;
+async function load(){try{const r=await fetch('data/system.json?'+Date.now());if(!r.ok)throw 0;return await r.json()}catch(e){if(raw)return await (await fetch(raw)).json();throw e}}
+const chip=(t,c)=>`<span class="chip ${c||''}">${esc(t)}</span>`;
+load().then(s=>{const t=s.status,age=(Date.now()-new Date(t.updated))/6e4,tr=s.trades,pos=Object.entries(s.pos);
 $('mode').textContent=t.mode+' mode (fake money)';
 $('dot').style.background=age<150?'var(--up)':'var(--dn)';
-$('upd').textContent=age<150?`Running. Last check ${f(age,0)} min ago.`:`STALE: last check ${f(age/60,1)} hours ago. Open the repo Actions tab and tap Run workflow.`;
-$('px').textContent=f(t.price);$('bal').textContent=f(s.bal);
-$('tr').innerHTML=`<span class="${t.trend=='up'?'up':'dn'}">${t.trend=='up'?'Up':'Down'}</span> <span class="m">${f(t.e200,0)}</span>`;
-$('fg').textContent=t.fng?`${t.fng.value} ${t.fng.label}`:'n/a';
-const dl=(t.hh/t.price-1)*100,ds=(t.ll/t.price-1)*100;
-$('now').innerHTML=p?`<b class="${p.dir>0?'up':'dn'}">Open ${p.dir>0?'long':'short'}</b> from ${f(p.entry)}<br>Stop ${f(p.sl)} · Target ${f(p.tp)}<br><span class="m">Risking ${f(p.risk)} to make ${f(p.risk*2)}</span>`:
-`Waiting for a daily close above <b>${f(t.hh,0)}</b> (${f(dl,1)}%) with price above the trend line, or below <b>${f(t.ll,0)}</b> (${f(ds,1)}%) with price below it. Checks every hour; decides when the daily candle closes (05:30 IST).`;
-const ck=(ok,x)=>`<div class="row"><span class="${ok?'up':'dn'}">${ok?'✔':'✘'}</span> ${x}</div>`;
-const up=t.price>t.hh,dn=t.price<t.ll;
-$('chk').innerHTML=ck(up||dn,'20-day breakout: '+(up?'above high':dn?'below low':'inside range'))+ck((up&&t.trend=='up')||(dn&&t.trend=='down'),'Trend agrees with breakout direction')+ck(t.news_ok&&!t.veto,t.news_ok?`News clear (${t.hazards} negative headlines, veto at 3)`:'News feed unreachable')+`<div class="m" style="margin-top:6px">Price-based items use the live price; the agent only acts on the closed daily candle.</div>`;
-const tr=s.trades,w=tr.filter(x=>x.R>0),gp=w.reduce((a,x)=>a+x.R,0),gl=-tr.filter(x=>x.R<=0).reduce((a,x)=>a+x.R,0);
-$('st').innerHTML=[['Trades',tr.length],['Win rate',tr.length?f(w.length/tr.length*100,0)+'%':'–'],['Profit factor',gl?f(gp/gl):'–'],['Return',f((s.bal/1e4-1)*100)+'%'],['Losing streak',s.streak+(s.streak>=3?' (risk halved)':'')],['Mode','paper']].map(([a,b])=>`<div><span class="m">${a}</span><b>${b}</b></div>`).join('');
-const e=s.equity.map(x=>x.b),mn=Math.min(...e,1e4),mx=Math.max(...e,1e4+1);
-$('eq').innerHTML=`<polyline fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke" points="${e.map((y,i)=>`${i/(Math.max(e.length-1,1))*300},${85-(y-mn)/(mx-mn)*80}`).join(' ')}"/>`;
-$('nw').innerHTML=t.news.length?t.news.map(n=>`<div class="row"><span class="${n.hazard?'dn':'m'}">${n.t}${n.hazard?' ⚠':''}</span> ${n.title.replace(/</g,'&lt;')}</div>`).join(''):'<p class="m">No headlines.</p>';
-$('tl').innerHTML=tr.length?tr.slice().reverse().slice(0,15).map(x=>`<div class="row"><b>${x.d} ${x.side}</b> <span class="${x.pnl>0?'up':'dn'}">${x.pnl>0?'+':''}${f(x.pnl)} (${x.R}R)</span><br><span class="m">${x.why}</span></div>`).join(''):'<p class="m">No closed trades yet. This agent trades about 8 times a year.</p>';
-$('lg').innerHTML=s.log.map(x=>`<div class="row"><span class="m">${x.t}</span> ${x.m}</div>`).join('')||'<p class="m">No activity yet.</p>';
-}).catch(()=>{$('upd').textContent='No data yet. Run the workflow once from the Actions tab.'});
+$('upd').textContent=age<150?`Running. Last scan ${f(age,0)} min ago.`:`Paused: last scan ${f(age/60,1)} hours ago. Open the repo Actions tab and tap Run workflow.`;
+$('bal').textContent=f(s.bal);$('open').textContent=pos.length;$('nt').textContent=tr.length;
+const w=tr.filter(x=>x.R>0),gp=w.reduce((a,x)=>a+x.R,0),gl=-tr.filter(x=>x.R<=0).reduce((a,x)=>a+x.R,0);
+$('wr').textContent=tr.length?`${f(w.length/tr.length*100,0)}% / ${gl?f(gp/gl):'–'}`:'–';
+const e=s.equity.map(x=>x.b),mn=Math.min(...e,s.bal),mx=Math.max(...e,s.bal+1);
+$('eq').innerHTML=`<polyline fill="none" stroke="var(--acc)" stroke-width="2" vector-effect="non-scaling-stroke" points="${e.map((y,i)=>`${i/Math.max(e.length-1,1)*300},${75-(y-mn)/(mx-mn)*70}`).join(' ')}"/>`;
+$('op').innerHTML=pos.length?`<div class="c"><h2>Open paper trades</h2>${pos.map(([n,p])=>`<div class="row"><b class="${p.dir>0?'up':'dn'}">${esc(n)} ${p.dir>0?'long':'short'}</b> from ${p4(p.entry)}<br>Stop ${p4(p.stop)} · Target ${p4(p.tp)} · risking ${f(p.risk)}<br><span class="m">${esc(p.why)}</span></div>`).join('')}</div>`:'';
+$('board').innerHTML=Object.entries(t.assets).map(([n,a])=>{
+if(a.error)return `<div class="c"><div class="top"><b>${esc(n)}</b><span class="m">${esc(a.kind)}</span></div><p class="m">${esc(a.decision)}</p></div>`;
+const m=a.market,nw=a.news,cd=a.candle,fd=a.feed,g=a.gate;
+const chips=[chip('Market: trend '+(m.trend=='up'?'↑':'↓')+(m.signal?' · breakout '+(m.signal>0?'up':'down'):''),m.signal?(m.signal>0?'up':'dn'):''),
+chip('News: '+(!nw.ok?'unreachable':nw.veto?'negative':'clear'),!nw.ok?'wn':nw.veto?'dn':'up'),
+chip('Candles: '+(cd.patterns.length?cd.patterns.join(', '):'no pattern'),cd.bias>0?'up':cd.bias<0?'dn':''),
+chip('Feed: '+(fd.ok?'live, liquid':fd.notes.join(', ')),fd.ok?'up':'wn'),
+chip(g.ok?`Rule enabled (PF ${g.pf})`:`Rule not enabled yet${g.pf?` (PF ${g.pf})`:''}`,g.ok?'up':'')].join('');
+return `<div class="c"><div class="top"><b>${esc(n)} <span class="m">${esc(a.kind)}</span></b><b>${p4(a.price)}</b></div><div class="chips">${chips}</div><p class="m" style="margin:0">${esc(a.decision)}</p></div>`}).join('');
+$('tl').innerHTML=tr.length?tr.slice().reverse().slice(0,15).map(x=>`<div class="row"><b>${esc(x.d)} ${esc(x.asset)} ${esc(x.side)}</b> <span class="${x.pnl>0?'up':'dn'}">${x.pnl>0?'+':''}${f(x.pnl)} (${x.R}R)</span></div>`).join(''):'<p class="m">No closed trades yet. The system waits for setups that every agent agrees on.</p>';
+$('lg').innerHTML=s.log.map(x=>`<div class="row"><span class="m">${esc(x.t)}</span> ${esc(x.m)}</div>`).join('')||'<p class="m">No activity yet.</p>';
+}).catch(()=>{$('upd').textContent='No data yet. Open the repo Actions tab and run the workflow once.'});
 </script></body></html>
