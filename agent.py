@@ -1,127 +1,284 @@
-# Autonomous ETH paper agent. Runs hourly on GitHub Actions and writes docs/data/state.json for the dashboard.
-# Entries come only from the tested daily 20-day breakout rule. News can only VETO a trade (never create one).
-import json, os
+# Multi-agent PAPER trading system. Runs hourly on GitHub Actions and writes docs/data/system.json for the dashboard.
+# Agents: 1 Market Analyst, 2 News, 3 Candlestick, 4 Live Feed & Liquidity, 5 Confirmation (the only one that can open a trade).
+# Entries come from ONE rule that passed testing (daily 20-day breakout in the 200-EMA trend direction). Each asset must also
+# pass its own history check first. News, candlesticks and the live feed can only HOLD a trade back, never create one.
+import json
+import os
+import re
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 import requests
 
-MODE = "paper"  # paper only. Real-money execution is a separate, later step.
-RISK, RR, AM, N, SIDE = 0.005, 2.0, 2.5, 20, 0.0015  # risk 0.5% -> target 1%, 0.15% cost per side
-DATA = "docs/data/state.json"
-BASE = "https://api.exchange.coinbase.com/products/ETH-USD"
-HAZARD = ["hack", "exploit", "ban ", "lawsuit", "sues", "sec charges", "crash", "liquidat", "delist", "bankrupt", "insolven", "outage", "stolen", "rug pull"]
-FEEDS = ["https://www.coindesk.com/arc/outboundfeeds/rss/", "https://cointelegraph.com/rss"]
-now = pd.Timestamp.now(tz="UTC")
+MODE = "paper"  # fake money only. Real-money execution is a separate step, after months of paper results.
+START_BAL, RISK, RR, AM, N = 10000.0, 0.005, 2.0, 2.5, 20  # risk 0.5% to make 1%
+MAX_OPEN, MAX_CRYPTO = 3, 2
+DATA = "docs/data/system.json"
+COST = {"crypto": 0.0015, "gold": 0.0004, "forex": 0.0002}  # fee + slippage per side
+ASSETS = {"ETH": ("crypto", "ETH-USD"), "BTC": ("crypto", "BTC-USD"), "SOL": ("crypto", "SOL-USD"), "ADA": ("crypto", "ADA-USD"),
+          "LTC": ("crypto", "LTC-USD"), "GOLD": ("gold", "GC=F"), "EURUSD": ("forex", "EURUSD=X"), "GBPUSD": ("forex", "GBPUSD=X"),
+          "USDJPY": ("forex", "JPY=X")}
+WORDS = {"ETH": "ethereum|ether|eth", "BTC": "bitcoin|btc", "SOL": "solana|sol", "ADA": "cardano|ada", "LTC": "litecoin|ltc"}
+HAZARD = ["hack", "exploit", "ban ", "lawsuit", "sues", "sec charges", "crash", "liquidat", "delist", "bankrupt", "insolven", "outage",
+          "stolen", "rug pull", "default", "emergency", "sanction", "intervention", "collapse"]
+CB = "https://api.exchange.coinbase.com/products/{}"
+CRYPTO_FEEDS = ["https://www.coindesk.com/arc/outboundfeeds/rss/", "https://cointelegraph.com/rss"]
+NOW = pd.Timestamp.now(tz="UTC")
+TODAY = NOW.tz_localize(None).normalize()
 
 
 def get(url, **kw):
-    r = requests.get(url, headers={"User-Agent": "paper-agent"}, timeout=20, **kw)
+    r = requests.get(url, headers={"User-Agent": "Mozilla/5.0 paper-agent"}, timeout=20, **kw)
     r.raise_for_status()
     return r
 
 
-def candles(days=600):
-    end, left, rows = now.floor("D"), days, []
-    while left > 0:
-        n = min(300, left)
-        start = end - pd.Timedelta(days=n)
-        rows += get(BASE + "/candles", params={"granularity": 86400, "start": start.isoformat(), "end": end.isoformat()}).json()
-        end, left = start, left - n
-    df = pd.DataFrame(rows, columns=["t", "Low", "High", "Open", "Close", "Vol"])
-    df.index = pd.to_datetime(df.pop("t"), unit="s", utc=True)
-    df = df[~df.index.duplicated()].sort_index()[["Open", "High", "Low", "Close"]]
+def add_ind(df):
     c = df.Close
     df["e200"] = c.ewm(span=200, adjust=False).mean()
     tr = pd.concat([df.High - df.Low, (df.High - c.shift()).abs(), (df.Low - c.shift()).abs()], axis=1).max(axis=1)
     df["atr"] = tr.ewm(alpha=1 / 14, adjust=False).mean()
     df["hh"], df["ll"] = df.High.rolling(N).max().shift(), df.Low.rolling(N).min().shift()
-    return df.dropna()
+    return df.dropna(subset=["e200", "atr", "hh", "ll"])
 
 
-def news():
-    items, ok = [], False
-    for u in FEEDS:
+def fetch(name, long):
+    kind, sym = ASSETS[name]
+    live = None
+    if kind == "crypto":
+        end, left, rows = TODAY.tz_localize("UTC"), 3000 if long else 450, []
+        while left > 0:
+            n = min(300, left)
+            start = end - pd.Timedelta(days=n)
+            rows += get(CB.format(sym) + "/candles", params={"granularity": 86400, "start": start.isoformat(), "end": end.isoformat()}).json()
+            end, left = start, left - n
+        df = pd.DataFrame(rows, columns=["t", "Low", "High", "Open", "Close", "Volume"])
+        df.index = pd.DatetimeIndex(pd.to_datetime(df.pop("t"), unit="s")).normalize()
+        live = float(get(CB.format(sym) + "/ticker").json()["price"])
+    else:
+        import yfinance as yf
+        df = yf.Ticker(sym).history(period="10y" if long else "2y", interval="1d", auto_adjust=True)[["Open", "High", "Low", "Close", "Volume"]]
+        df.index = pd.to_datetime(df.index).tz_localize(None).normalize()
+        if len(df) and df.index[-1] >= TODAY:
+            live = float(df.Close.iloc[-1])  # today's unfinished bar = latest price
+    df = df[~df.index.duplicated()].sort_index().dropna(subset=["Open", "High", "Low", "Close"])
+    df = add_ind(df[df.index < TODAY].copy())
+    if len(df) < 60:
+        raise ValueError("not enough candles")
+    return {"df": df, "live": live if live else float(df.Close.iloc[-1]), "long": long}
+
+
+def backtest(df, side):
+    H, L, C, A, E, HH, LL = (df[x].values for x in ("High", "Low", "Close", "atr", "e200", "hh", "ll"))
+    out, pos = [], None
+    for i in range(1, len(df)):
+        if pos:
+            d, stop, tp, dist, e = pos
+            hs, ht = (L[i] <= stop, H[i] >= tp) if d > 0 else (H[i] >= stop, L[i] <= tp)
+            if hs or ht:
+                out.append((df.index[i], (-1.0 if hs else RR) - 2 * side * e / dist))
+                pos = None
+            continue
+        d = 1 if (C[i] > HH[i] and C[i] > E[i]) else -1 if (C[i] < LL[i] and C[i] < E[i]) else 0
+        if d:
+            dist = AM * A[i]
+            pos = (d, C[i] - d * dist, C[i] + d * RR * dist, dist, C[i])
+    return pd.DataFrame(out, columns=["date", "R"])
+
+
+def pf(r):
+    w, l = r[r > 0].sum(), -r[r <= 0].sum()
+    return float(w / l) if l else 9.99
+
+
+def history_check(df, kind):  # the validation gate: is the rule enabled for this asset?
+    t = backtest(df, COST[kind])
+    if len(t) < 25:
+        return {"ok": False, "n": len(t), "pf": None, "late": None, "checked": str(TODAY.date())}
+    a, b = pf(t.R), pf(t.R.iloc[len(t) // 2:])
+    return {"ok": bool(a >= 1.2 and b >= 1.0), "n": len(t), "pf": round(a, 2), "late": round(b, 2), "checked": str(TODAY.date())}
+
+
+def rss(url, params=None):
+    try:
+        out = []
+        for it in ET.fromstring(get(url, params=params).content).iter("item"):
+            t = pd.to_datetime(it.findtext("pubDate"), utc=True, errors="coerce")
+            title = (it.findtext("title") or "").strip()
+            if pd.notna(t) and NOW - t < pd.Timedelta(hours=24) and title:
+                out.append({"t": t.strftime("%d %b %H:%M"), "title": title[:110], "hz": any(h in title.lower() for h in HAZARD)})
+        return out
+    except Exception:
+        return None
+
+
+def market_agent(df):
+    r = df.iloc[-1]
+    d = 1 if (r.Close > r.hh and r.Close > r.e200) else -1 if (r.Close < r.ll and r.Close < r.e200) else 0
+    dist = AM * r.atr
+    return {"trend": "up" if r.Close > r.e200 else "down", "signal": d, "entry": float(r.Close), "dist": float(dist),
+            "stop": float(r.Close - d * dist), "tp": float(r.Close + d * RR * dist), "candle": str(df.index[-1].date()),
+            "up_level": float(df.High.tail(N).max()), "down_level": float(df.Low.tail(N).min())}
+
+
+def news_agent(name, kind, shared, own):
+    items = shared if kind == "crypto" else own
+    if items is None:
+        return {"ok": False, "veto": False, "hz": 0, "heads": [], "note": "news feed unreachable, trading without a news check"}
+    if kind == "crypto":
+        mine = [i for i in items if re.search(r"\b(" + WORDS[name] + r")\b", i["title"].lower())]
+        veto = sum(i["hz"] for i in mine) >= 2 or sum(i["hz"] for i in items) >= 4
+        heads = (mine or items)[:4]
+    else:
+        veto, heads = sum(i["hz"] for i in items) >= 2, items[:4]
+    return {"ok": True, "veto": bool(veto), "hz": int(sum(i["hz"] for i in heads)), "heads": heads, "note": "negative news" if veto else "clear"}
+
+
+def candle_agent(df):
+    o, h, l, c = (df[x].values[-3:] for x in ("Open", "High", "Low", "Close"))
+    b = abs(c[-1] - o[-1])
+    lw, uw, pats, s = min(o[-1], c[-1]) - l[-1], h[-1] - max(o[-1], c[-1]), [], 0
+    if c[-2] < o[-2] and c[-1] > o[-1] and c[-1] >= o[-2] and o[-1] <= c[-2]:
+        pats.append("bullish engulfing"); s += 2
+    if c[-2] > o[-2] and c[-1] < o[-1] and c[-1] <= o[-2] and o[-1] >= c[-2]:
+        pats.append("bearish engulfing"); s -= 2
+    if b > 0 and lw >= 2 * b and uw <= 0.5 * b:
+        pats.append("hammer"); s += 1
+    if b > 0 and uw >= 2 * b and lw <= 0.5 * b:
+        pats.append("shooting star"); s -= 1
+    if b <= 0.1 * max(h[-1] - l[-1], 1e-12):
+        pats.append("doji")
+    b2 = abs(c[-3] - o[-3])
+    if c[-3] < o[-3] and abs(c[-2] - o[-2]) <= 0.3 * b2 and c[-1] > o[-1] and c[-1] > (o[-3] + c[-3]) / 2:
+        pats.append("morning star"); s += 2
+    if c[-3] > o[-3] and abs(c[-2] - o[-2]) <= 0.3 * b2 and c[-1] < o[-1] and c[-1] < (o[-3] + c[-3]) / 2:
+        pats.append("evening star"); s -= 2
+    return {"patterns": pats, "bias": 1 if s > 0 else -1 if s < 0 else 0}
+
+
+def feed_agent(df, live, kind):
+    notes, age = [], (TODAY - df.index[-1]).days
+    if age > (2 if kind == "crypto" else 4):
+        notes.append(f"last candle is {age} days old")
+    if abs(live - df.Close.iloc[-1]) > 3 * df.atr.iloc[-1]:
+        notes.append("live price is far from the last close")
+    if kind == "crypto" and (df.index[-30:].to_series().diff().dropna() > pd.Timedelta(days=1)).any():
+        notes.append("missing days in the data")
+    vol = df.Volume.tail(21)
+    if kind != "forex" and vol.iloc[:-1].mean() > 0 and vol.iloc[-1] < 0.3 * vol.iloc[:-1].mean():
+        notes.append("thin volume")
+    return {"ok": not notes, "notes": notes or ["live and liquid"], "live": float(live)}
+
+
+def new_state():
+    return {"bal": START_BAL, "streak": 0, "pos": {}, "last": {}, "decided": {}, "gate": {}, "trades": [], "equity": [], "log": [], "status": {}}
+
+
+def log(st, msg):
+    st["log"] = ([{"t": NOW.strftime("%d %b %H:%M"), "m": msg}] + st["log"])[:50]
+
+
+def manage(st, name, df, kind):  # exits for any open position on candles we have not processed yet
+    last = pd.Timestamp(st["last"][name]) if name in st["last"] else None
+    for ts, r in df.iterrows():
+        if last is not None and ts <= last:
+            continue
+        p = st["pos"].get(name)
+        if p:
+            sl = r.Low <= p["stop"] if p["dir"] > 0 else r.High >= p["stop"]
+            tp = r.High >= p["tp"] if p["dir"] > 0 else r.Low <= p["tp"]
+            if sl or tp:  # if both in one day, assume the stop hit first
+                R = (-1.0 if sl else RR) - 2 * COST[kind] * p["entry"] / p["dist"]
+                pnl = p["risk"] * R
+                st["bal"] += pnl
+                st["streak"] = st["streak"] + 1 if R < 0 else 0
+                st["trades"].append({"d": str(ts.date()), "asset": name, "side": "long" if p["dir"] > 0 else "short", "entry": round(p["entry"], 4),
+                                     "R": round(R, 2), "pnl": round(pnl, 2), "bal": round(st["bal"], 2), "why": p["why"]})
+                log(st, f"{name}: closed {'long' if p['dir'] > 0 else 'short'} at the {'stop' if sl else 'target'} ({R:+.2f}R)")
+                del st["pos"][name]
+    st["last"][name] = str(df.index[-1].date())
+
+
+def main():
+    st = json.load(open(DATA)) if os.path.exists(DATA) else new_state()
+    need = {n: (n not in st["gate"] or (TODAY - pd.Timestamp(st["gate"][n].get("checked", "2000-01-01"))).days >= 7) for n in ASSETS}
+    shared = None
+    if any(k == "crypto" for k, _ in ASSETS.values()):
+        feeds = [rss(u) for u in CRYPTO_FEEDS]
+        shared = [i for f in feeds if f for i in f] if any(f is not None for f in feeds) else None
+
+    def job(n):
         try:
-            for it in ET.fromstring(get(u).content).iter("item"):
-                t = pd.to_datetime(it.findtext("pubDate"), utc=True, errors="coerce")
-                title = (it.findtext("title") or "").strip()
-                if pd.notna(t) and now - t < pd.Timedelta(hours=24) and title:
-                    items.append({"t": t.strftime("%H:%M"), "title": title[:110], "hazard": any(h in title.lower() for h in HAZARD), "ts": t})
-            ok = True
-        except Exception:
-            pass
-    items.sort(key=lambda x: x["ts"], reverse=True)
-    for i in items:
-        del i["ts"]
-    return items[:12], ok, sum(i["hazard"] for i in items)
+            return n, fetch(n, need[n]), None
+        except Exception as e:
+            return n, None, str(e)[:80]
 
-
-def log(s, msg):
-    s["log"] = ([{"t": now.strftime("%d %b %H:%M"), "m": msg}] + s["log"])[:40]
-
-
-s = json.load(open(DATA)) if os.path.exists(DATA) else {"bal": 10000.0, "pos": None, "last": None, "decided": None,
-                                                         "streak": 0, "trades": [], "equity": [], "log": []}
-df = candles()
-df = df[df.index < now.floor("D")]
-items, news_ok, hazards = news()
-veto = hazards >= 3
-try:
-    price = float(get(BASE + "/ticker").json()["price"])
-except Exception:
-    price = float(df.Close.iloc[-1])
-try:
-    fng = get("https://api.alternative.me/fng/").json()["data"][0]
-    fng = {"value": int(fng["value"]), "label": fng["value_classification"]}
-except Exception:
-    fng = None
-
-last = pd.Timestamp(s["last"]) if s["last"] else None
-for i in range(len(df)):
-    ts, r = df.index[i], df.iloc[i]
-    if last is not None and ts <= last:
-        continue
-    p = s["pos"]
-    if p:
-        sl = r.Low <= p["sl"] if p["dir"] > 0 else r.High >= p["sl"]
-        tp = r.High >= p["tp"] if p["dir"] > 0 else r.Low <= p["tp"]
-        if sl or tp:  # if both in one day, assume the stop hit first
-            R = (-1.0 if sl else RR) - 2 * SIDE * p["entry"] / p["dist"]
-            pnl = p["risk"] * R
-            s["bal"] += pnl
-            s["streak"] = s["streak"] + 1 if R < 0 else 0
-            s["trades"].append({"d": str(ts.date()), "side": "long" if p["dir"] > 0 else "short", "entry": round(p["entry"], 2),
-                                "R": round(R, 2), "pnl": round(pnl, 2), "bal": round(s["bal"], 2), "why": p["why"]})
-            log(s, f"Closed {'long' if p['dir'] > 0 else 'short'}: {'stop hit' if sl else 'target hit'}, {R:+.2f}R, balance {s['bal']:.2f}")
-            s["pos"] = None
-    elif i == len(df) - 1 and s["decided"] != str(ts):
-        up = r.Close > r.hh and r.Close > r.e200
-        dn = r.Close < r.ll and r.Close < r.e200
-        d = 1 if up else -1 if dn else 0
-        if not d:
-            s["decided"] = str(ts)
-            log(s, f"{ts.date()} candle closed: no breakout setup. Waiting.")
-        elif not news_ok:
-            log(s, "Setup found but no news feed reachable. Will retry next hour.")
-        elif veto:
-            s["decided"] = str(ts)
-            log(s, f"Setup found but VETOED: {hazards} negative-news headlines in 24h.")
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        results = list(ex.map(job, ASSETS))
+        own = dict(zip(ASSETS, ex.map(lambda n: rss("https://feeds.finance.yahoo.com/rss/2.0/headline",
+                                                    {"s": ASSETS[n][1], "region": "US", "lang": "en-US"}) if ASSETS[n][0] != "crypto" else [], ASSETS)))
+    board, ready = {}, {}
+    for n, res, err in results:
+        kind = ASSETS[n][0]
+        if err:
+            board[n] = {"kind": kind, "error": err, "decision": f"Data unavailable this hour ({err}). Standing by."}
+            continue
+        if res["long"]:
+            st["gate"][n] = history_check(res["df"], kind)
+        manage(st, n, res["df"], kind)
+        ready[n] = res
+    cand = []
+    for n, res in ready.items():
+        kind, df = ASSETS[n][0], res["df"]
+        m, nw, cd, fd = market_agent(df), news_agent(n, kind, shared, own[n]), candle_agent(df), feed_agent(df, res["live"], kind)
+        g = st["gate"].get(n, {"ok": False, "n": 0, "pf": None})
+        board[n] = {"kind": kind, "price": res["live"], "market": m, "news": nw, "candle": cd, "feed": fd, "gate": g}
+        if n in st["pos"]:
+            p = st["pos"][n]
+            board[n]["decision"] = f"In a {'long' if p['dir'] > 0 else 'short'} trade. Stop {p['stop']:.4g}, target {p['tp']:.4g}."
+        elif m["signal"] and st["decided"].get(n) != m["candle"]:
+            cand.append((g.get("pf") or 0, n))
+        elif m["signal"]:
+            board[n]["decision"] = "Setup already reviewed for this candle."
         else:
-            s["decided"] = str(ts)
-            dist, frac = AM * r.atr, (RISK / 2 if s["streak"] >= 3 else RISK)  # 3 losses in a row -> half risk
-            s["pos"] = {"dir": d, "entry": float(r.Close), "dist": float(dist), "sl": float(r.Close - d * dist),
-                        "tp": float(r.Close + d * RR * dist), "risk": s["bal"] * frac,
-                        "why": f"20-day breakout + 200-day trend + news clear ({hazards} hazard headlines)", "opened": str(ts.date())}
-            log(s, f"OPENED paper {'long' if d > 0 else 'short'} at {r.Close:.2f}, stop {s['pos']['sl']:.2f}, target {s['pos']['tp']:.2f}")
-    s["last"] = str(ts)
+            side = "above %.4g" % m["up_level"] if m["trend"] == "up" else "below %.4g" % m["down_level"]
+            board[n]["decision"] = f"Watching. Trend is {m['trend']}; a trade needs a daily close {side}."
+    for _, n in sorted(cand, reverse=True):  # best-validated assets get the free slots first
+        b, kind = board[n], ASSETS[n][0]
+        m, g, hold = b["market"], b["gate"], []
+        retry = []  # temporary reasons: the setup is looked at again next hour
+        if not g["ok"]:
+            hold.append("rule not enabled for this asset yet (history check %s)" % (g["pf"] if g["pf"] else "needs more history"))
+        if not b["news"]["ok"]:
+            retry.append("news feed unreachable, will retry")
+        elif b["news"]["veto"]:
+            hold.append("negative news")
+        if b["candle"]["bias"] == -m["signal"]:
+            hold.append("candlestick pattern points the other way")
+        if not b["feed"]["ok"]:
+            retry.append("live feed check: " + ", ".join(b["feed"]["notes"]))
+        if len(st["pos"]) >= MAX_OPEN or (kind == "crypto" and sum(ASSETS[k][0] == "crypto" for k in st["pos"]) >= MAX_CRYPTO):
+            hold.append("portfolio limit reached")
+        if hold or not retry:
+            st["decided"][n] = m["candle"]  # reviewed for good; temporary reasons alone leave it open for a retry
+        hold += retry
+        if hold:
+            b["decision"] = "Setup found, held back: " + "; ".join(hold) + "."
+            log(st, f"{n}: setup found, held back ({'; '.join(hold)})")
+            continue
+        frac = RISK / 2 if st["streak"] >= 3 else RISK  # three losses in a row halves the risk
+        st["pos"][n] = {"dir": m["signal"], "entry": m["entry"], "dist": m["dist"], "stop": m["stop"], "tp": m["tp"], "risk": st["bal"] * frac,
+                        "opened": m["candle"], "why": "breakout + trend + news clear + feed live" + (f" + {b['candle']['patterns'][0]}" if b["candle"]["patterns"] else "")}
+        b["decision"] = "All agents agree. Paper trade opened."
+        log(st, f"{n}: OPENED paper {'long' if m['signal'] > 0 else 'short'} at {m['entry']:.4g}, stop {m['stop']:.4g}, target {m['tp']:.4g}")
+    if not st["equity"] or st["equity"][-1]["d"] != str(TODAY.date()):
+        st["equity"].append({"d": str(TODAY.date()), "b": round(st["bal"], 2)})
+    st["status"] = {"updated": NOW.isoformat(), "mode": MODE, "assets": board}
+    os.makedirs("docs/data", exist_ok=True)
+    json.dump(st, open(DATA, "w"), indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o))
+    print("ok", NOW.isoformat(), "assets:", len(ready), "of", len(ASSETS), "balance", round(st["bal"], 2), "open:", list(st["pos"]))
 
-r = df.iloc[-1]
-if not s["equity"] or s["equity"][-1]["d"] != str(df.index[-1].date()):
-    s["equity"].append({"d": str(df.index[-1].date()), "b": round(s["bal"], 2)})
-s["status"] = {"updated": now.isoformat(), "mode": MODE, "price": price, "candle": str(df.index[-1].date()),
-               "e200": round(float(r.e200), 2), "hh": round(float(df.High.tail(N).max()), 2), "ll": round(float(df.Low.tail(N).min()), 2),
-               "trend": "up" if price > r.e200 else "down", "news": items, "news_ok": news_ok, "hazards": hazards, "veto": veto, "fng": fng}
-os.makedirs("docs/data", exist_ok=True)
-json.dump(s, open(DATA, "w"), indent=1)
-print("ok", now.isoformat(), "price", price, "balance", round(s["bal"], 2), "open:", bool(s["pos"]))
+
+if __name__ == "__main__":
+    main()
