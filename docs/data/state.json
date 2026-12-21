@@ -1,32 +1,60 @@
 {
  "bal": 10000.0,
  "pos": null,
- "last": "2026-12-19 00:00:00+00:00",
- "decided": "2026-12-19 00:00:00+00:00",
+ "last": "2026-12-20 00:00:00+00:00",
+ "decided": "2026-12-20 00:00:00+00:00",
  "streak": 0,
  "trades": [],
  "equity": [
   {
    "d": "2026-12-19",
    "b": 10000.0
+  },
+  {
+   "d": "2026-12-20",
+   "b": 10000.0
   }
  ],
  "log": [
+  {
+   "t": "21 Dec 05:22",
+   "m": "2026-12-20 candle closed: no breakout setup. Waiting."
+  },
   {
    "t": "20 Dec 04:20",
    "m": "2026-12-19 candle closed: no breakout setup. Waiting."
   }
  ],
  "status": {
-  "updated": "2026-12-20T23:25:38.321560+00:00",
+  "updated": "2026-12-21T05:22:33.307273+00:00",
   "mode": "paper",
-  "price": 1536.52,
-  "candle": "2026-12-19",
-  "e200": 2077.25,
+  "price": 1505.54,
+  "candle": "2026-12-20",
+  "e200": 2071.9,
   "hh": 1724.45,
   "ll": 1240.75,
   "trend": "down",
   "news": [
+   {
+    "t": "05:16",
+    "title": "Bitcoin's quantum-exposed supply falls by 1.56 million BTC in a month",
+    "hazard": false
+   },
+   {
+    "t": "03:52",
+    "title": "Michael Saylor sees \u2018no case\u2019 for forcing Bitcoin holders to migrate",
+    "hazard": false
+   },
+   {
+    "t": "01:32",
+    "title": "Microsoft CEO warns AI risks tipping the scales in favor of hackers",
+    "hazard": true
+   },
+   {
+    "t": "00:22",
+    "title": "Adam Back sparks speculation with comment about Satoshi moving bitcoin",
+    "hazard": false
+   },
    {
     "t": "22:21",
     "title": "U.S. Senate confirms SEC, CFTC nominees who will have say over crypto rules",
@@ -40,11 +68,6 @@
    {
     "t": "14:00",
     "title": "How the fight against financial crime is helping criminals",
-    "hazard": false
-   },
-   {
-    "t": "12:15",
-    "title": "Here\u2019s what happened in crypto today",
     "hazard": false
    },
    {
@@ -64,10 +87,10 @@
    }
   ],
   "news_ok": true,
-  "hazards": 0,
+  "hazards": 1,
   "veto": false,
   "fng": {
-   "value": 13,
+   "value": 14,
    "label": "Extreme Fear"
   }
  }
